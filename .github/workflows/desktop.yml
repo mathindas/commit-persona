@@ -1,0 +1,58 @@
+name: Desktop verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            bundle: nsis
+            artifact: nsis/*.exe
+            label: windows-x64-unsigned
+          - os: macos-15
+            bundle: dmg
+            artifact: dmg/*.dmg
+            label: macos-arm64-no-developer-id-unnotarized
+          - os: ubuntu-24.04
+            bundle: deb
+            artifact: deb/*.deb
+            label: ubuntu-24.04-x64-unsigned
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install Linux WebView dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Record platform
+        run: |
+          node -p "process.platform + ' ' + process.arch + ' ' + require('os').release()"
+          git --version
+          rustc -vV
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install playwright-core install chromium --only-shell
+      - run: npm run test:ui
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked -- --nocapture
+      - run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: git-identity-manager-${{ matrix.label }}
+          path: src-tauri/target/release/bundle/${{ matrix.artifact }}
+          if-no-files-found: error

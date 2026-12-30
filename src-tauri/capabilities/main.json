@@ -1,0 +1,17 @@
+{
+  "identifier": "main",
+  "description": "Only the local main window may manage Git identities.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-load-library",
+    "allow-add-folder",
+    "allow-save-profile",
+    "allow-remove-profile",
+    "allow-forget-repo",
+    "allow-refresh",
+    "allow-preview",
+    "allow-apply"
+  ]
+}
