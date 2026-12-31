@@ -88,3 +88,24 @@ test("desktop workflow pins actions and discards checkout credentials", () => {
   assert.match(workflow, /contents:\s+read/);
   assert.doesNotMatch(workflow, /:\s+write\b/);
 });
+
+test("release downloads come from a verified main build of the tagged commit", () => {
+  const workflow = read(".github/workflows/release.yml");
+  const [prepare, publish] = workflow.split("\n  publish:");
+  assert.doesNotMatch(prepare, /:\s+write\b/);
+  assert.match(prepare, /branch=main&event=push&head_sha=\$GITHUB_SHA&status=success/);
+  assert.match(prepare, /sha256sum -c -/);
+  assert.match(publish, /needs: prepare/);
+  assert.match(publish, /gh release create .*--verify-tag/);
+  assert.doesNotMatch(publish, /actions\/checkout/);
+  for (const [, action] of workflow.matchAll(/^\s*-\s+uses:\s+(\S+)/gm))
+    assert.match(action, /@[0-9a-f]{40}$/);
+  const downloads = [...read("README.md").matchAll(/releases\/latest\/download\/([\w.-]+)/g)];
+  assert.ok(downloads.some(([, name]) => name === "commit-persona.exe"));
+  for (const [, name] of downloads) assert.ok(publish.includes(name), name);
+  assert.ok(
+    read("src-tauri/THIRD-PARTY-NOTICES.txt").startsWith(
+      `Commit Persona ${config.version}\n`,
+    ),
+  );
+});

@@ -4,7 +4,7 @@
 
 ## Develop and build
 
-Install Node.js 24, stable Rust with rustfmt and Clippy, recent Git (2.42+ recommended for the orphan worktree test), and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+Install Node.js 24, stable Rust with rustfmt and Clippy, Git 2.31 or newer, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 | Platform | Build environment and WebView | Local package command |
 | --- | --- | --- |
@@ -59,6 +59,10 @@ The first run adds a manual account in the app, opens the native folder picker o
 Use `cargo test --locked --no-default-features` for the backend without WebView development libraries. The tests build disposable local Git fixtures and substitute discovery. The benchmark times inspection separately from fixture creation. No commits or pushes are needed. Build from the project root with the platform command above. See [CI](../.github/workflows/desktop.yml) for the native matrix. Packages go under `src-tauri/target/release/bundle/`.
 
 These are development artifacts. The CI jobs have no release signing credentials. Public Windows distribution needs [Authenticode signing](https://v2.tauri.app/distribute/sign/windows/). Direct macOS distribution needs [Developer ID signing and notarization](https://v2.tauri.app/distribute/sign/macos/). Ad hoc signatures are not Developer ID signatures. Sign Linux release metadata according to the distribution channel.
+
+## Releases
+
+The [release workflow](../.github/workflows/release.yml) accepts version tags such as `v0.5.0` after the same commit passes desktop verification on `main`. Update the version in the project manifests, lockfiles and bundled third-party notices together. The workflow verifies each archive's digest, checks Windows DLL imports and creates checksums for the downloads. Only the publishing job has permission to write a release.
 
 ## Code and extension points
 

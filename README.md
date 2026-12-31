@@ -9,7 +9,8 @@
 Switching GitHub accounts in your browser leaves your Git author settings unchanged. **Commit Persona** shows the name and email your next commit will use in each local repository. Pick a work or personal profile, preview the changes, and apply them to just the folders you choose. Your global Git settings and existing commits stay intact.
 
 <p align="center">
-  <a href="https://github.com/mathindas/commit-persona/releases/latest"><strong>Download Commit Persona</strong></a> ·
+  <a href="https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona.exe"><strong>Download for Windows x64 (.exe)</strong></a> ·
+  <a href="https://github.com/mathindas/commit-persona/releases/latest">All downloads</a> ·
   <a href="#get-started">Install</a> ·
   <a href="#walkthrough">Walkthrough</a> ·
   <a href="#common-questions">Common questions</a> ·
@@ -31,11 +32,13 @@ You'll need [Git](https://git-scm.com/downloads) and a local Git repository. You
 
 | Platform | Download | Install |
 | --- | --- | --- |
+| Windows x64 | [Standalone app](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona.exe) | Open `commit-persona.exe` directly. No installer or ZIP required. |
 | Windows x64 | [Installer](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-windows-x64-setup.exe) | Run the installer and open Commit Persona from the Start menu. |
 | Windows x64 | [Portable ZIP](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-windows-x64-portable.zip) | Extract the whole ZIP and run `commit-persona.exe`. |
+| macOS on Apple silicon | [Disk image](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-macos-arm64.dmg) | Open the DMG and drag Commit Persona to Applications. |
 | Ubuntu 24.04 x64 | [Debian package](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-linux-amd64.deb) | From the download directory, run `sudo apt install ./commit-persona-linux-amd64.deb`. |
 
-Windows requires [Git for Windows](https://gitforwindows.org/) and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The downloads are unsigned. Compare your file's SHA-256 with [SHA256SUMS.txt](https://github.com/mathindas/commit-persona/releases/latest/download/SHA256SUMS.txt) before opening it. See the [development guide](docs/development.md#develop-and-build) for macOS builds.
+Windows requires [Git for Windows](https://gitforwindows.org/) and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The Windows and Linux packages are unsigned. The macOS build has no Developer ID signature or notarization. Your system may display a warning or block launch. Compare your file's SHA-256 with [SHA256SUMS.txt](https://github.com/mathindas/commit-persona/releases/latest/download/SHA256SUMS.txt) before opening it.
 
 **Upgrading from the previous name?** Close the older app first. Commit Persona uses the same [local library](docs/git-settings.md#storage). Windows may list both apps separately. Back up `library.json` and leave the option to delete app data unchecked when uninstalling either version.
 

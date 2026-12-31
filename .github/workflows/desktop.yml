@@ -1,5 +1,9 @@
 name: Desktop verification
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -56,6 +60,16 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked -- --nocapture
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features
       - run: npm run tauri build -- --bundles ${{ matrix.bundle }} -- --locked
+      - name: Verify standalone Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $app = Get-Item -LiteralPath src-tauri/target/release/commit-persona.exe
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          if ($app.VersionInfo.ProductName -ne 'Commit Persona' -or
+              $app.VersionInfo.ProductVersion -ne $version) {
+            throw 'Incorrect Windows product name or version'
+          }
       - name: Test the packaged Linux application in a private display
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -66,4 +80,10 @@ jobs:
         with:
           name: commit-persona-${{ matrix.label }}
           path: src-tauri/target/release/bundle/${{ matrix.artifact }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: runner.os == 'Windows'
+        with:
+          name: commit-persona-windows-x64-standalone
+          path: src-tauri/target/release/commit-persona.exe
           if-no-files-found: error

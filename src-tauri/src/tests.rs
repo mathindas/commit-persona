@@ -349,14 +349,50 @@ fn worktrees_and_included_local_values_are_protected() {
     fs::write(dir.join(".git/shared.inc"), "[user]\nname = Shared\n").unwrap();
     f.config(&dir, "include.path", "shared.inc");
     assert!(f.read().identity_locked);
-    f.git
+    // Seed a linked checkout without needing a commit or Git's newer
+    // 'worktree add --orphan' option. Verify the layout with Git itself.
+    let linked = dir.with_file_name("linked");
+    let admin = dir.join(".git/worktrees/linked");
+    fs::create_dir(&linked).unwrap();
+    fs::create_dir_all(&admin).unwrap();
+    fs::write(
+        linked.join(".git"),
+        format!("gitdir: {}\n", admin.display()),
+    )
+    .unwrap();
+    fs::write(
+        admin.join("gitdir"),
+        format!("{}\n", linked.join(".git").display()),
+    )
+    .unwrap();
+    fs::write(admin.join("commondir"), "../..\n").unwrap();
+    fs::write(admin.join("HEAD"), "ref: refs/heads/linked\n").unwrap();
+    let trees = f
+        .git
+        .get(&dir, &["worktree", "list", "--porcelain"])
+        .unwrap();
+    assert!(trees.lines().any(|line| line == "branch refs/heads/linked"));
+    assert_eq!(f.git.root(&linked).unwrap(), linked);
+    let common = f
+        .git
         .get(
-            &dir,
-            &["worktree", "add", "--orphan", "-b", "linked", "../linked"],
+            &linked,
+            &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )
         .unwrap();
+    assert_eq!(
+        dunce::canonicalize(common.trim_end()).unwrap(),
+        dir.join(".git")
+    );
     assert!(f.read().shared);
     assert!(matches!(f.plan(false), Err(Error::Shared)));
+    f.data.register(&linked).unwrap();
+    let mut selection = f.select(false);
+    selection.repo_id = f.data.repos[1].id;
+    assert!(matches!(
+        Plan::build(&f.git, &f.data, selection, 2),
+        Err(Error::Shared)
+    ));
 }
 #[test]
 fn rollback_restores_only_our_unchanged_writes() {

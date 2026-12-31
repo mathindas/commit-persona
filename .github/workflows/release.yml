@@ -1,0 +1,100 @@
+name: Publish desktop release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions: {}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify the tag and download the successful main build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          source_file() {
+            gh api "$repo/contents/$1?ref=$GITHUB_SHA" --jq '.content' | base64 --decode
+          }
+          version=$(source_file package.json | jq -er .version)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          runs="$repo/actions/workflows/desktop.yml/runs"
+          id=$(gh api "$runs?branch=main&event=push&head_sha=$GITHUB_SHA&status=success" \
+            --jq '.workflow_runs[0].id // empty')
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Tag a green main commit first"; exit 1; }
+          gh api "$repo/actions/runs/$id/artifacts" > artifacts.json
+          mkdir release
+          fetch() {
+            local info artifact digest entry
+            info=$(jq -ce --arg name "commit-persona-$1" \
+              '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0] else error("Missing or duplicate artifact") end' artifacts.json)
+            artifact=$(jq -er .id <<<"$info")
+            digest=$(jq -er .digest <<<"$info")
+            [[ "$artifact" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            gh api "$repo/actions/artifacts/$artifact/zip" > package.zip
+            echo "${digest#sha256:}  package.zip" | sha256sum -c -
+            entry=$(unzip -Z1 package.zip)
+            [[ "$entry" != *$'\n'* && "$entry" == *."$2" ]]
+            unzip -p package.zip > "release/$3"
+            test -s "release/$3"
+          }
+          fetch windows-x64-standalone exe commit-persona.exe
+          fetch windows-x64-unsigned exe commit-persona-windows-x64-setup.exe
+          fetch ubuntu-24.04-x64-unsigned deb commit-persona-linux-amd64.deb
+          fetch macos-arm64-no-developer-id-unnotarized dmg commit-persona-macos-arm64.dmg
+          source_file src-tauri/THIRD-PARTY-NOTICES.txt > release/THIRD-PARTY-NOTICES.txt
+          cd release
+          grep -Fx "Commit Persona $version" THIRD-PARTY-NOTICES.txt
+          objdump -p commit-persona.exe > ../imports.txt
+          grep -qi 'DLL Name:' ../imports.txt
+          if grep -Eiq 'DLL Name:.*(WebView2Loader|libgcc|libwinpthread|libstdc\+\+)' ../imports.txt; then
+            echo "::error::Windows executable requires a sidecar DLL"
+            exit 1
+          fi
+          [[ "$(dpkg-deb -f commit-persona-linux-amd64.deb Version)" == "$version" ]]
+          zip -q commit-persona-windows-x64-portable.zip commit-persona.exe THIRD-PARTY-NOTICES.txt
+          sha256sum -- * > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-assets
+          path: release/
+          if-no-files-found: error
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: release-assets
+          path: release
+      - name: Publish verified downloads
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          cat > ../notes.md <<'NOTES'
+          Check which name and email Git will use, choose a profile for each repository, and preview local changes before saving.
+
+          **Windows x64** — Download **commit-persona.exe** to run without installing, or use the setup executable for a Start menu shortcut. Install Git for Windows and the WebView2 Runtime first.
+
+          **Ubuntu 24.04 x64** — Install the .deb package. **macOS on Apple silicon** — Open the .dmg and drag Commit Persona to Applications.
+
+          The Windows and Linux packages are unsigned. The macOS app has no Developer ID signature or notarization. Compare the file hash with SHA256SUMS.txt before opening it.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Commit Persona $GITHUB_REF_NAME" --notes-file ../notes.md \
+            commit-persona.exe commit-persona-windows-x64-setup.exe \
+            commit-persona-windows-x64-portable.zip commit-persona-linux-amd64.deb \
+            commit-persona-macos-arm64.dmg THIRD-PARTY-NOTICES.txt SHA256SUMS.txt
