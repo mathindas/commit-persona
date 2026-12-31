@@ -3,6 +3,7 @@ use crate::model::*;
 pub fn host(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 253
+        && !sensitive(s)
         && s.split('.').all(|part| {
             !part.is_empty()
                 && !part.starts_with('-')
@@ -21,21 +22,8 @@ pub fn label(s: &str) -> bool {
         && !s.starts_with('-')
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_.+@".contains(c))
-        && ![
-            "ghp_",
-            "gho_",
-            "ghs_",
-            "ghu_",
-            "ghr_",
-            "github_pat_",
-            "glpat-",
-            "gitea_",
-            "bearer",
-            "sk-",
-            "x-access-token",
-        ]
-        .iter()
-        .any(|p| lower.starts_with(p))
+        && !lower.starts_with("bearer")
+        && !lower.starts_with("sk-")
         && !["token", "secret", "password", "passwd"]
             .iter()
             .any(|word| lower.contains(word))
@@ -69,12 +57,8 @@ impl Endpoint {
         let (authority, path) = rest.split_once(if scp { ':' } else { '/' })?;
         if path.is_empty()
             || path.starts_with('/') && scp && authority.len() == 1
-            || path.split('/').any(|v| {
-                matches!(v, "." | "..")
-                    || ["ghp_", "gho_", "github_pat_", "glpat-"]
-                        .iter()
-                        .any(|prefix| v.starts_with(prefix))
-            })
+            || sensitive(path)
+            || path.split('/').any(|v| matches!(v, "." | ".."))
             || !path
                 .replace("%20", " ")
                 .chars()
@@ -156,6 +140,9 @@ impl Endpoint {
         match self.transport {
             Transport::Https => next.user = Some(pref.value.clone()),
             Transport::Ssh => next.host = pref.value.clone(),
+        }
+        if Self::parse(&next.url()).as_ref() != Some(&next) {
+            return Err(Error::Unsupported);
         }
         Ok(next)
     }

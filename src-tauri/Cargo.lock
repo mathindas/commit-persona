@@ -308,6 +308,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "commit-persona"
+version = "0.5.0"
+dependencies = [
+ "dunce",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "wait-timeout",
+]
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1025,20 +1039,6 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "git-identity-manager"
-version = "0.1.0"
-dependencies = [
- "dunce",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tempfile",
- "wait-timeout",
 ]
 
 [[package]]

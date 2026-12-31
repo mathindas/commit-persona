@@ -1,6 +1,7 @@
 {
-  "name": "git-identity-manager",
-  "version": "0.1.0",
+  "name": "commit-persona",
+  "description": "Manage work and personal Git identities per repository with Commit Persona.",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +11,7 @@
     "lint": "eslint src && prettier --check src",
     "format": "prettier --write src",
     "tauri": "tauri",
-    "test": "node --experimental-strip-types --test tests/domain.test.mjs",
+    "test": "node --experimental-strip-types --test tests/domain.test.mjs tests/security.test.mjs",
     "test:ui": "node --test tests/dashboard.test.mjs"
   },
   "dependencies": {

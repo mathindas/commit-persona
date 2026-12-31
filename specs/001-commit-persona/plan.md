@@ -1,10 +1,10 @@
-# Git Identity Manager
+# Commit Persona
 
 Developers can compare local repositories, choose the identity a commit will carry and configure a push preference without handling credentials. See the [objective](spec.md) for scope and acceptance criteria.
 
 ## Technical context
 
-Spec Kit feature 001-git-identity-manager, 2026-12-30. Tauri 2 and Rust host a static Svelte 5, strict TypeScript and Vite window. Git performs all repo operations. Target Windows, macOS and Ubuntu 24.04 x64 first on Linux. Use versioned JSON for one OS user. Measure a mixed 100-entry refresh with bounded concurrency.
+Spec Kit feature 001-commit-persona, 2026-12-30. Tauri 2 and Rust host a static Svelte 5, strict TypeScript and Vite window. Git performs all repo operations. Target Windows, macOS and Ubuntu 24.04 x64 first on Linux. Use versioned JSON for one OS user. Measure a mixed 100-entry refresh with bounded concurrency.
 
 ## In scope and implementation sequence
 

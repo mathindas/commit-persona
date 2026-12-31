@@ -6,6 +6,8 @@
   ],
   "permissions": [
     "allow-load-library",
+    "allow-github-login",
+    "allow-cancel-login",
     "allow-add-folder",
     "allow-save-profile",
     "allow-remove-profile",

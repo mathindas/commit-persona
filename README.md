@@ -1,94 +1,128 @@
-# Git Identity Manager
+<p align="center">
+  <img src="icon.svg" width="72" alt="">
+</p>
 
-Inspect the identity Git would put on a commit, compare repositories with reusable profiles, and preview local configuration changes. The app runs on the desktop. It needs no server, service account, network probe or bundled Git.
+<h1 align="center">Commit Persona</h1>
 
-## Use two identities
+<p align="center">
+  One developer. Multiple identities.
+</p>
 
-1. Open **Git setup** to see the installed Git executable, default credential helper and any GitHub.com labels available from Git Credential Manager (GCM).
-2. In **Profiles**, create **Personal** with Alex Example and alex@example.test. Create **Work** with Alex Team and alex@team.example.test. Optionally set an HTTPS preference for code.example.test, explicit port 8443 and username alex-team. Enter only a username. Never paste tokens, keys or passwords into the app.
-3. Select **Add Folder** and choose a local working tree or a folder inside it. Repeat with a second working tree. The app resolves both roots through Git.
-4. Open **Configure** for the first row. Choose Personal and preview commit identity only. Check both the effective identity and the current local values. Select **Apply**.
-5. Choose Work for the second repository. For a remote like `https://code.example.test:8443/org/sub/repo.git`, select that remote and opt into push configuration. Preview the dedicated push URL and then Apply. Its fetch URL, tracking settings, other remotes and the first repo stay unchanged.
-6. **Refresh All** compares live results against each assignment. It also highlights changes since the previous inspection in this session, including changes to unassigned repositories. Edit a profile to change desired values, then preview and apply separately to each repo. Removing a profile shows affected repositories and clears assignments. Removing a registration leaves Git configuration intact.
+<p align="center">
+  <a href="#get-started">Get started</a> ·
+  <a href="#walkthrough">Walkthrough</a> ·
+  <a href="#common-questions">Common questions</a> ·
+  <a href="docs/development.md">Build and test</a>
+</p>
 
-For disposable commands and expected outcomes, see the [validation guide](specs/001-git-identity-manager/quickstart.md). [Verification results](VERIFICATION.md) list actual runs and gaps.
+Commit Persona is a desktop app for managing Git identities across repositories. See which **name and email** Git will use for your next commit, assign work and personal profiles to folders, and preview changes before saving.
 
-## Read the results
+If you use one computer for work and personal projects, a global Git email can end up on the wrong commit. Switching accounts in your browser won't change that email. This app lets you set it for the repositories you choose while keeping your global settings and existing commits intact.
 
-| UI term | Meaning |
-| --- | --- |
-| Commit identity | Effective author and committer from Git in this process. An IDE or terminal with different environment values can see different results. Source labels refer to user.name and user.email. |
-| Push destination | A remote and its effective push URLs. Choose a fork or mirror explicitly. A selected remote can differ from the branch default. |
-| Configured username | An HTTPS hint supplied to Git. A helper can ignore it or reuse a cached credential. |
-| Configured SSH alias | The SSH endpoint in the URL. SSH handles keys and host resolution. |
-| Discovered account or credential label | Metadata returned locally by an adapter. An opaque label such as oauth2 is only a label. |
-| Matches profile | Both identities match, plus the dedicated push setting when requested. This does not verify credentials, account ownership or push rights. |
+![Dark dashboard showing personal-site assigned to Personal and atlas assigned to Work, with both repositories matching their accounts](docs/screenshots/dashboard.png)
 
-### Transports and discovery
+## What you can do
 
-The same Git code handles public and private servers. Offline fixtures cover github.com, a self-hosted GitLab-style hostname, a private host with nested paths and explicit ports, and SSH aliases. No live provider or push permissions were tested. GitLab, Bitbucket, Azure Repos, Gitea, Forgejo and other hosts can use the same supported syntax without an adapter.
+- **Check your setup.** See saved accounts, identities from Git settings, and GitHub usernames available through Git Credential Manager.
+- **Assign one or many folders.** Add repositories before setting up an account, then choose or create an account right in the folder list.
+- **Catch unexpected changes.** Refresh after editing Git settings in a terminal or IDE. The dashboard flags repositories that no longer match.
+- **Keep push settings separate.** Change just the commit author, or review an optional HTTPS username or SSH alias for a specific remote.
 
-- For HTTPS the app writes a **single repository-local remote.<name>.pushurl** with a username. This scopes a hint to one remote even when multiple remotes share a host. It preserves host, port and path. A username with @ uses %40 in the URL. Enter the explicit port when the URL includes it. Consult [Git credentials](https://git-scm.com/docs/gitcredentials) and [remote behavior](https://git-scm.com/docs/git-remote).
-- For `git@lab:group/repo.git` or `ssh://git@lab:2222/team/repo.git`, enter lab as source and lab-work as the new alias. The app preserves syntax, SSH user, port and path. A new alias can point at an entirely different server. It must already work in the user's SSH setup.
-- Multiple push targets, inherited push URLs, rewrites, unsupported authorities, passwords, token-like user information and URLs with queries or fragments are protected. Unknown endpoints are withheld. Conservative parsing excludes IPv6 literals, unusual escape sequences and nonstandard remote names. Identity-only Apply stays available for unsupported transports. A dedicated push URL persists until edited in Git or replaced through a subsequent push preview.
-- Optional [GCM GitHub listing](https://github.com/git-ecosystem/git-credential-manager/blob/v2.6.1/src/shared/GitHub/GitHubHostProvider.Commands.cs) runs `git-credential-manager github list --no-ui --url https://github.com` outside working trees with no stdin and a four-second timeout. Suggestions are limited to HTTPS github.com on its default port. It never calls credential fill, get, login or an SSH server. The generic Git helper protocol cannot list arbitrary accounts. Missing GCM, empty lists and errors do not disable manual preferences. Install [GCM](https://github.com/git-ecosystem/git-credential-manager) separately if desired. Linux users need to configure a [credential store](https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/credstores.md) and may need an unlocked keyring and a working desktop session.
+## Get started
 
-### Apply and recovery
+You'll need [Git](https://git-scm.com/downloads) and a local Git repository. You can inspect repositories and configure commit identities offline. GitHub sign-in is optional.
 
-Preview stores one short-lived plan in backend memory. Its ticket selects the only plan eligible for Apply. Each application instance locks its library and serializes writes. Before writing, Rust rereads the repository, config origins, effective URLs and profile. Changes invalidate the preview. Linked worktrees sharing configuration, symlinked config files and ambiguous local identity entries are read-only.
+**On Windows**, install [Git for Windows](https://gitforwindows.org/) and make sure the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) is available. If you have a portable build, extract the entire ZIP and keep `WebView2Loader.dll` beside `commit-persona.exe`. Local development packages are unsigned.
 
-Each Git write targets the canonical common config file with `git config --file` and includes disabled. The app checks the previous direct value immediately before writing. It rereads effective values afterwards. On a failed write it walks successful writes backwards, restoring a field only if the current local value still matches the app's write. A concurrent external editor does not share the app lock. Separate Git invocations cannot provide a transaction or eliminate races between a check and a write. Review the reported verified, restored and unresolved keys. A saved assignment may show drift when author, committer or environment overrides win. If saving the library fails after Git succeeds, the UI reports the unsaved assignment separately.
+**Upgrading from the previous name?** Close the older app first. Commit Persona uses the same [local library](docs/git-settings.md#storage). Windows may list both apps separately. Back up `library.json` and leave the option to delete app data unchecked when uninstalling either version.
 
-No global or SSH settings are changed. Use trusted Git installations and trusted working trees. Executables resolve from known install directories or absolute GUI PATH entries. On Windows the Git for Windows installation can supply both Git and GCM. If Git is absent from a GUI session, install it or add its trusted directory to the session's PATH and restart the application. The runner clears Git environment redirections, keeps identity overrides and bounds subprocess output and duration. No general shell or filesystem capability is granted to the WebView.
-
-### Storage
-
-The OS app data directory for `app.gitidentity.manager` contains `library.json` and a process lock. Typical parent folders are %APPDATA% on Windows, ~/Library/Application Support on macOS and $XDG_DATA_HOME or ~/.local/share on Linux. The file contains personal information in plain JSON. Protect it with the OS user account.
-
-Schema 1 stores version, nextId, profiles and repository paths with profile IDs, remote names and push opt-ins. No snapshots, remote URLs, credential secrets, discovery responses or subprocess logs are stored. Writes validate a copy, flush and sync a same-directory temporary file and replace the live file. Future migrations should read a known version, validate, transform and replace through the same path. Unsupported or unreadable data prevents writes. Close the app, copy the original aside and restore a compatible file or rename it to start fresh.
-
-## Develop and build
-
-Install Node 24, stable Rust with rustfmt and Clippy, recent Git (2.42+ recommended for the orphan worktree test), and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
-
-| Platform | Build environment and WebView | Local package command |
-| --- | --- | --- |
-| Windows x64 | Visual Studio C++ desktop tools, Windows SDK, MSVC Rust and WebView2 Runtime | `npm run tauri build -- --bundles nsis` |
-| macOS arm64 | Xcode command line tools and system WKWebView | `npm run tauri build -- --bundles dmg` |
-| Ubuntu 24.04 LTS x64 | GTK 3, WebKitGTK 4.1 and development packages in the CI workflow | `npm run tauri build -- --bundles deb` |
+**From a source checkout**, install Node.js 24, stable Rust and the [desktop prerequisites for your platform](docs/development.md#develop-and-build). Run these commands in the project root.
 
 ```sh
 npm ci
 npm run tauri dev
 ```
 
-Vite binds to localhost port 1420. The desktop shell provides IPC and the native folder picker. A browser-only tab cannot manage repositories.
+The desktop window provides access to Git and the folder picker. The browser preview alone cannot manage repositories.
 
-```sh
-npm run format
-npm run lint
-npm run check
-npm test
-npm run build
-npx --no-install playwright-core install chromium --only-shell
-npm run test:ui
-cd src-tauri
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked -- --nocapture
-cargo test --locked --no-default-features mixed_hundred -- --nocapture
-```
+## Walkthrough
 
-The UI test serves the compiled frontend on loopback and uses simulated desktop messages in a fresh headless browser. If Edge is installed on Windows, skip the Chromium download and set `$env:TEST_BROWSER = "msedge"` in PowerShell before running `npm run test:ui`.
+Alex already uses a personal email for `personal-site`. The new work repository, `atlas`, currently inherits that same address. Let's give only `atlas` a work email. All names, addresses and folders in the screenshots are examples.
 
-Use `cargo test --locked --no-default-features` for the backend without WebView development libraries. The tests build disposable local Git fixtures and substitute discovery. The benchmark times inspection separately from fixture creation. No commits or pushes are needed. Build from the project root with the platform command above. See [CI](.github/workflows/desktop.yml) for the native matrix. Packages go under src-tauri/target/release/bundle.
+### 1. Add the repository
 
-These are development artifacts. The CI jobs have no release signing credentials. Public Windows distribution needs [Authenticode signing](https://v2.tauri.app/distribute/sign/windows/). Direct macOS distribution needs [Developer ID signing and notarization](https://v2.tauri.app/distribute/sign/macos/). Ad hoc signatures are not Developer ID signatures. Sign Linux release metadata according to the distribution channel.
+Select **Add folder** and choose `atlas` or a folder inside it. You can do this even if you haven't saved an account yet. **Unassigned** means the app has no saved account for this repository. Git may still have an author configured.
 
-## Code and extension points
+![Folders view showing the newly added atlas repository as Unassigned and personal-site still assigned to Personal](docs/screenshots/01-folders.png)
 
-- `src/App.svelte`, `ProfileEditor.svelte`, `domain.ts` and CSS handle the UI, typed IPC values, filters and drift comparison. Svelte supplies reactivity, Lucide supplies icons and the Tauri API provides invoke and progress channels.
-- `src-tauri/src/main.rs` exposes the [narrow commands](specs/001-git-identity-manager/contracts/ipc.md) and uses the official Rust dialog plugin. The Tauri shell embeds static Vite output. The build manifest and main-window capability allow only the app commands.
-- `model.rs`, `endpoint.rs` and `plan.rs` separate validation and Git changes from presentation. Add transport support by extending Transport, parsing, round-trip rendering, scope checks and plan verification. Cover sanitization and fetch preservation before enabling writes.
-- `runner.rs`, `inspect.rs`, `refresh.rs` and `discovery.rs` provide Git and the bounded refresh queue. To add a discovery adapter, implement Adapter, supply explicit service scope and metadata parsing, and wire it to Tools and the suggestion filter. Test all five discovery states. Keep provider-specific code out of remote parsing.
-- `store.rs` uses serde and serde_json for typed persistence and IPC, tempfile for atomic replacement, dunce for Windows-compatible canonical paths and wait-timeout in the runner for bounded processes. The [plan](specs/001-git-identity-manager/plan.md) links further design notes.
+### 2. Choose or add an account
+
+Open **Select account** on the `atlas` row. Search by label, username, name or email. If you already have a work account, select it and skip to step 4. Otherwise, select **Add new account**.
+
+<img src="docs/screenshots/02-account-picker.png" width="380" alt="Account picker with a search field, the saved Personal account and Add new account">
+
+### 3. Save your work identity
+
+Choose **Add manually** if prompted. Give the account a label such as **Work**, then enter the name and email you want on future commits. Leave **Keep existing push settings** selected and click **Save account**. The app returns to the folder you picked.
+
+<img src="docs/screenshots/03-new-account.png" width="540" alt="Work account editor with Alex Morgan, alex@studio.test and Keep existing push settings selected">
+
+### 4. Confirm the folder
+
+Check that **Work** and `atlas` appear together. Use **Change** to switch accounts or expand the folder to inspect its settings. Select **Preview changes**.
+
+<img src="docs/screenshots/04-assign.png" width="540" alt="Assign account showing the Work identity and only the atlas folder selected">
+
+### 5. Compare the emails and apply
+
+The preview shows the new address `alex@studio.test` above the current address `alex@example.test`. Open **Details** to inspect individual Git settings. Select **Apply** to update the repository, or **Back** to revise your selection.
+
+You can preview up to 512 folders at once. Each preview expires after 30 minutes. If the repository or library changes, refresh and preview again. See [Apply and recovery](docs/git-settings.md#apply-and-recovery) for read-only layouts and how to handle external edits.
+
+<img src="docs/screenshots/05-preview.png" width="540" alt="Preview showing the proposed work email and current personal email, with Back and Apply available">
+
+### 6. Verify the result
+
+When you see **Changes verified**, select **Done**. Back on the dashboard, both folders should say **Matches account**. The personal repository still uses the original address. If you see **Review results**, expand the affected folder to see what needs attention.
+
+<img src="docs/screenshots/06-verified.png" width="540" alt="Changes verified, with one folder successfully assigned to Work">
+
+## Working with more repositories
+
+| To do this | Use this control |
+| --- | --- |
+| Assign several repositories | Check the rows, then choose **Assign account**. Shift-click a checkbox to select a range. |
+| Limit a bulk change | Filter first, then select all visible, editable folders. Changing the filter clears the selection. |
+| Find a folder | Press **Ctrl+K** or **Cmd+K** and search by path, name, email or account. |
+| See where an account is used | Click the folder count on its card. Click again to clear the filter. |
+| Investigate a mismatch | Select **Refresh**, open **Needs attention**, then click the folder name. |
+| Change the theme | Open **Settings → Appearance** and choose **System**, **Light** or **Dark**. |
+
+## Common questions
+
+### Why is an account missing?
+
+The app reads your global Git identity and explicitly configured identities in registered repositories. Add a folder to pick up a repository-specific work email. Git Credential Manager can also list saved GitHub.com usernames. Those usernames may have no associated commit name or email. Use **Add account** to enter missing details or configure another host. If the app offers a choice, select **Add manually**.
+
+If a detected identity already has both a name and an email, **Save & preview** saves it as a reusable account. You can still cancel before applying changes to Git.
+
+### Does changing the commit email switch my login?
+
+Git records the author name and email in commits. Your credential helper or SSH setup determines who authenticates when you push. **Matches account** confirms the inspected settings, without checking whether the server will accept a push. See [accounts, remotes and authentication](docs/git-settings.md).
+
+### What changes on disk?
+
+**Save account** stores a reusable profile in your local app library. **Apply** writes the reviewed settings to the selected repositories. The app checks each repository again before writing. If one fails, review its result and retry it separately. Removing a folder from the app leaves its files and Git settings in place.
+
+The library contains names, emails and local paths in plain JSON. Keep it private. Never enter tokens, passwords or private keys in account fields. See [storage and recovery](docs/git-settings.md#storage).
+
+## For contributors
+
+The desktop shell uses Tauri 2, Svelte 5, TypeScript and Rust. Git operations go through the installed Git CLI.
+
+- [Development guide](docs/development.md) covers setup, testing, packaging and the code structure.
+- [Validation walkthrough](specs/001-commit-persona/quickstart.md) uses disposable repositories.
+- [Verification notes](VERIFICATION.md) list tested builds and known gaps.
+- [Security review](SECURITY_AUDIT.md) describes the controls and their limits.
+
+When reporting a problem, include the app version, operating system, Git version, and steps to reproduce it. Replace real names, email addresses, private paths and remote URLs with examples before sharing screenshots or logs.

@@ -32,6 +32,7 @@ impl Fixture {
         data.save_profile(Profile {
             id: 0,
             label: "Personal".into(),
+            username: None,
             name: "Alex Example".into(),
             email: "alex@example.test".into(),
             preference: None,
@@ -74,6 +75,120 @@ impl Fixture {
     fn read(&self) -> Snapshot {
         self.git.inspect(&self.data.repos[0]).unwrap().snapshot
     }
+}
+#[test]
+fn register_without_profiles_and_apply_one_account_to_two_folders() {
+    let mut f = Fixture::new();
+    let profile = f.data.profiles.remove(0);
+    let a = f.repo("one");
+    let b = f.repo("two");
+    let c = f.repo("other");
+    assert!(f.data.profiles.is_empty());
+    assert!(f.data.repos.iter().all(|r| r.profile_id.is_none()));
+    f.data.validate().unwrap();
+    f.data.profiles.push(profile);
+    let mut store = Store::open(&f.tmp.path().join("app")).unwrap();
+    store
+        .update(|d| {
+            *d = f.data.clone();
+            Ok(())
+        })
+        .unwrap();
+    let mut plans = Plans::default();
+    let first = f.select(false);
+    let second = Selection {
+        repo_id: 3,
+        ..first.clone()
+    };
+    let views = plans
+        .preview(&f.git, &store.data, vec![first, second])
+        .unwrap();
+    assert_eq!(views.len(), 2);
+    assert_eq!(
+        f.git.get(&a, &["config", "user.name"]).unwrap().trim(),
+        "Inherited"
+    );
+    for row in views {
+        let ticket = row.preview.unwrap().ticket;
+        assert!(plans.apply(&f.git, &mut store, ticket).unwrap().saved);
+        assert!(matches!(
+            plans.apply(&f.git, &mut store, ticket),
+            Err(Error::Stale)
+        ));
+    }
+    for path in [a, b] {
+        assert_eq!(
+            f.git
+                .get(&path, &["config", "--local", "user.name"])
+                .unwrap()
+                .trim(),
+            "Alex Example"
+        );
+    }
+    assert_eq!(
+        f.git.get(&c, &["config", "user.name"]).unwrap().trim(),
+        "Inherited"
+    );
+    drop(store);
+    let data = Store::open(&f.tmp.path().join("app")).unwrap().data;
+    assert_eq!(
+        data.repos.iter().map(|r| r.profile_id).collect::<Vec<_>>(),
+        [Some(1), Some(1), None]
+    );
+}
+#[test]
+fn bulk_handles_missing_and_stale_independently_and_invalidates_previous_review() {
+    let mut f = Fixture::new();
+    let a = f.repo("changed");
+    f.repo("ready");
+    f.repo("missing");
+    f.data.repos[2].path.push_str("-gone");
+    let mut store = Store::open(&f.tmp.path().join("app")).unwrap();
+    store
+        .update(|d| {
+            *d = f.data.clone();
+            Ok(())
+        })
+        .unwrap();
+    let mut plans = Plans::default();
+    let first = f.select(false);
+    let old = plans
+        .preview(&f.git, &store.data, vec![first.clone()])
+        .unwrap()[0]
+        .preview
+        .as_ref()
+        .unwrap()
+        .ticket;
+    assert!(matches!(
+        plans.preview(&f.git, &store.data, vec![first.clone(), first.clone()]),
+        Err(Error::Invalid)
+    ));
+    let selections = (2..=4)
+        .map(|repo_id| Selection {
+            repo_id,
+            ..first.clone()
+        })
+        .collect();
+    let views = plans.preview(&f.git, &store.data, selections).unwrap();
+    assert_eq!(views[2].error, Some(Error::Missing));
+    assert!(views[2].preview.is_none());
+    assert!(matches!(
+        plans.apply(&f.git, &mut store, old),
+        Err(Error::Stale)
+    ));
+    f.config(&a, "user.name", "External");
+    let ticket = |idx: usize| views[idx].preview.as_ref().unwrap().ticket;
+    assert!(matches!(
+        plans.apply(&f.git, &mut store, ticket(0)),
+        Err(Error::Stale)
+    ));
+    assert!(plans.apply(&f.git, &mut store, ticket(1)).unwrap().saved);
+    assert_eq!(
+        f.git.get(&a, &["config", "user.name"]).unwrap().trim(),
+        "External"
+    );
+    assert_eq!(store.data.repos[0].profile_id, None);
+    assert_eq!(store.data.repos[1].profile_id, Some(1));
 }
 #[test]
 fn personal_apply_preserves_other_repo_and_global_and_detects_drift() {
@@ -273,7 +388,8 @@ fn rollback_restores_only_our_unchanged_writes() {
 #[test]
 fn unicode_nested_duplicate_missing_and_non_repository() {
     let mut f = Fixture::new();
-    let dir = f.repo("部門 Å folder");
+    // Include CJK, an accented character and spaces in the working tree path.
+    let dir = f.repo("Project \u{90e8}\u{9580} \u{00c5} folder");
     let sub = dir.join("child");
     fs::create_dir(&sub).unwrap();
     assert_eq!(
@@ -333,6 +449,69 @@ impl Adapter for Fake {
         Discovery::empty(self.0.clone())
     }
 }
+#[test]
+fn global_identity_is_distinct_from_github_and_repository_config() {
+    struct GithubFixture;
+    impl Adapter for GithubFixture {
+        fn list(&self, _: &Git) -> Discovery {
+            Discovery::parse(Ok((0, "personal-dev\n".into())))
+        }
+    }
+    let mut f = Fixture::new();
+    let dir = f.repo("work");
+    f.config(&dir, "user.name", "Project Author");
+    f.config(&dir, "user.email", "project@example.test");
+    let tools = discovery::Tools::check(Some(&f.git), &GithubFixture);
+    assert_eq!(tools.discovery.labels, ["personal-dev"]);
+    let json = serde_json::to_value(&tools).unwrap();
+    assert_eq!(json["globalIdentity"]["email"], "inherited@example.test");
+    let global = tools.global_identity.unwrap();
+    assert_eq!(global.name, "Inherited");
+    assert_eq!(global.username, None);
+    assert_eq!(f.read().author.unwrap().email, "project@example.test");
+}
+
+#[test]
+fn global_identity_uses_only_explicit_fields_even_if_discovery_fails() {
+    let f = Fixture::new();
+    let file = f.git.global.as_ref().unwrap();
+    let adapter = Fake(Status::Failed, AtomicUsize::new(0));
+    let read = || discovery::Tools::check(Some(&f.git), &adapter).global_identity;
+    fs::write(
+        file,
+        "[user]\n username = work-user\n email = team@example.test\n email = work@example.test\n",
+    )
+    .unwrap();
+    let result = read().unwrap();
+    assert_eq!(result.username.as_deref(), Some("work-user"));
+    assert_eq!(result.email, "work@example.test");
+    assert!(result.name.is_empty());
+    fs::write(
+        file,
+        "[user]\n username = ghp_blocked\n email = bad\n[credential]\n username = unrelated\n",
+    )
+    .unwrap();
+    assert!(read().is_none());
+}
+
+#[test]
+fn username_round_trips_without_push_and_legacy_profiles_still_load() {
+    let f = Fixture::new();
+    let old = serde_json::to_string(&f.data).unwrap();
+    assert!(!old.contains("username"));
+    let mut lib: Library = serde_json::from_str(&old).unwrap();
+    lib.validate().unwrap();
+    let mut p = lib.profiles[0].clone();
+    p.username = Some("alex-work".into());
+    lib.save_profile(p).unwrap();
+    let mut reloaded: Library =
+        serde_json::from_str(&serde_json::to_string(&lib).unwrap()).unwrap();
+    assert_eq!(reloaded.profiles[0].username.as_deref(), Some("alex-work"));
+    assert!(reloaded.profiles[0].preference.is_none());
+    reloaded.profiles[0].username = Some("ghp_rejected".into());
+    assert_eq!(reloaded.validate(), Err(Error::Invalid));
+}
+
 #[test]
 fn metadata_only_and_adapter_failure_are_independent() {
     assert_eq!(
@@ -513,12 +692,12 @@ fn hostile_or_ambiguous_inputs_fail_closed() {
 #[test]
 fn timeout_terminates_a_stalled_metadata_process() {
     use std::{process::Command, time::Duration};
-    if std::env::var_os("GIM_TEST_STALL").is_some() {
+    if std::env::var_os("COMMIT_PERSONA_TEST_STALL").is_some() {
         std::thread::sleep(Duration::from_secs(5));
         return;
     }
     let mut cmd = Command::new(std::env::current_exe().unwrap());
-    cmd.env("GIM_TEST_STALL", "1").args([
+    cmd.env("COMMIT_PERSONA_TEST_STALL", "1").args([
         "--exact",
         "tests::timeout_terminates_a_stalled_metadata_process",
     ]);
@@ -526,4 +705,155 @@ fn timeout_terminates_a_stalled_metadata_process() {
         crate::runner::run(cmd, Duration::from_millis(150)),
         Err(Error::Timeout)
     );
+}
+
+#[test]
+fn separate_git_directory_is_inspectable_but_read_only() {
+    let mut f = Fixture::new();
+    let dir = f.tmp.path().join("separate");
+    fs::create_dir(&dir).unwrap();
+    f.git
+        .get(&dir, &["init", "-q", "--separate-git-dir=../metadata"])
+        .unwrap();
+    f.data
+        .register(&dunce::canonicalize(&dir).unwrap())
+        .unwrap();
+    assert!(f.read().shared);
+    assert!(matches!(f.plan(false), Err(Error::Shared)));
+}
+
+#[test]
+fn existing_metadata_must_be_safe_for_preview() {
+    let mut f = Fixture::new();
+    let dir = f.repo("metadata");
+    let marker = "ghs_fixtureOnly";
+    f.config(
+        &dir,
+        "remote.origin.url",
+        &format!("https://example.test/{marker}/repo"),
+    );
+    f.config(&dir, "user.name", marker);
+    let snapshot = f.read();
+    assert!(!serde_json::to_string(&snapshot).unwrap().contains(marker));
+    assert!(matches!(f.plan(false), Err(Error::Unsupported)));
+    for value in ["", "  ", "a\nb", &"x".repeat(201), "abc\u{202e}xyz", marker] {
+        assert!(!valid_text(value));
+    }
+}
+
+#[test]
+fn external_library_edits_survive_an_update() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = Store::open(tmp.path()).unwrap();
+    store.update(|_| Ok(())).unwrap();
+    let file = tmp.path().join("library.json");
+    fs::write(&file, b"incomplete").unwrap();
+    assert!(matches!(store.update(|_| Ok(())), Err(Error::Storage)));
+    assert_eq!(fs::read(file).unwrap(), b"incomplete");
+}
+
+#[test]
+fn runtime_scope_change_prevents_writes() {
+    let mut f = Fixture::new();
+    let dir = f.repo("changing");
+    let plan = f.plan(false).unwrap();
+    let original = fs::read(dir.join(".git/config")).unwrap();
+    let out = plan
+        .execute_with(&f.git, &f.data, |i, _| {
+            if i == 0 {
+                fs::create_dir(dir.join(".git/worktrees")).unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(out.failure, Some(Error::Stale));
+    assert_eq!(fs::read(dir.join(".git/config")).unwrap(), original);
+}
+
+#[test]
+fn resource_limits_and_malformed_data_fail_closed() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("library.json");
+    let file = fs::File::create(&path).unwrap();
+    file.set_len(8 * 1024 * 1024 + 1).unwrap();
+    drop(file);
+    assert!(matches!(Store::open(temp.path()), Err(Error::Incompatible)));
+    assert_eq!(fs::metadata(path).unwrap().len(), 8 * 1024 * 1024 + 1);
+    assert_eq!(
+        Discovery::parse(Ok((0, "label\n".repeat(513)))).status,
+        Status::Failed
+    );
+    let mut f = Fixture::new();
+    let dir = f.repo("bounded");
+    let config = dir.join(".git/config");
+    let entries: String = (0..65)
+        .map(|i| format!("[remote \"r{i}\"]\nurl = https://example.test/r{i}\n"))
+        .collect();
+    fs::write(&config, entries).unwrap();
+    assert!(matches!(f.plan(false), Err(Error::Unsupported)));
+    fs::write(&config, "[broken").unwrap();
+    assert!(f.plan(false).is_err());
+    assert_eq!(fs::read_to_string(&config).unwrap(), "[broken");
+}
+
+#[test]
+fn output_limit_and_process_errors_are_structured() {
+    use std::{io::Write, process::Command, time::Duration};
+    if std::env::var_os("COMMIT_PERSONA_TEST_OUTPUT").is_some() {
+        let _ = std::io::stdout().write_all(&vec![b'a'; 1_048_577]);
+        return;
+    }
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.env("COMMIT_PERSONA_TEST_OUTPUT", "1").args([
+        "--exact",
+        "tests::output_limit_and_process_errors_are_structured",
+    ]);
+    assert_eq!(
+        crate::runner::run(cmd, Duration::from_secs(8)),
+        Err(Error::Malformed)
+    );
+    let temp = tempfile::tempdir().unwrap();
+    let missing = Command::new(temp.path().join("missing"));
+    assert_eq!(
+        crate::runner::run(missing, Duration::from_secs(1)),
+        Err(Error::GitUnavailable)
+    );
+}
+
+#[test]
+fn repository_executables_are_not_installations() {
+    let mut f = Fixture::new();
+    let dir = f.repo("tools");
+    let bin = dir.join("bin");
+    fs::create_dir(&bin).unwrap();
+    fs::write(
+        bin.join(format!("git{}", std::env::consts::EXE_SUFFIX)),
+        b"fixture",
+    )
+    .unwrap();
+    assert!(crate::runner::executable(&bin, "git").is_none());
+    assert!(crate::runner::executable(Path::new("."), "git").is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn config_and_store_links_do_not_grant_write_access() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let mut f = Fixture::new();
+    let dir = f.repo("links");
+    let config = dir.join(".git/config");
+    let external = f.tmp.path().join("original");
+    fs::rename(&config, &external).unwrap();
+    symlink(&external, &config).unwrap();
+    assert!(matches!(f.plan(false), Err(Error::Shared)));
+    let db = f.tmp.path().join("db");
+    let mut store = Store::open(&db).unwrap();
+    store.update(|_| Ok(())).unwrap();
+    let path = db.join("library.json");
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+    fs::rename(&path, db.join("real")).unwrap();
+    symlink("real", &path).unwrap();
+    assert!(matches!(store.update(|_| Ok(())), Err(Error::Storage)));
+    drop(store);
+    assert_eq!(Store::open(&db).err(), Some(Error::Storage));
 }

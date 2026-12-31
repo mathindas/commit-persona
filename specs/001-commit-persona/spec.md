@@ -1,10 +1,10 @@
-# Build Git Identity Manager
+# Build Commit Persona
 
 Build a lightweight desktop application for **Windows, macOS, and Linux** that helps users inspect and manage Git identities across multiple local repositories. Users should be able to add repository folders, assign reusable identity profiles, configure how individual repos select push credentials, and refresh all registered repos to see what changed.
 
 Design the application for **any Git hosting provider**. It should work with public services, self-hosted instances, and private Git servers. Examples include GitHub, GitLab, Bitbucket, Azure Repos, Gitea, and Forgejo. The core workflow must work with a custom host even when there is no provider-specific integration.
 
-Create a standalone project in `git-identity-manager`. Use synthetic identities and disposable Git repositories for development and testing.
+Create a standalone project in `commit-persona`. Use synthetic identities and disposable Git repositories for development and testing.
 
 ## 1. Product goals
 

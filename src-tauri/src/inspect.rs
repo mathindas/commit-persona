@@ -66,9 +66,36 @@ fn blocked(config: &[Entry], key: &str, dir: &Path, target: &Path) -> bool {
     let mut entries = config
         .iter()
         .filter(|e| e.key == key && matches!(e.scope.as_str(), "local" | "worktree"));
-    entries
-        .next()
-        .is_some_and(|e| !direct(dir, target, e) || entries.next().is_some())
+    entries.next().is_some_and(|e| {
+        !valid_text(&e.value) || !direct(dir, target, e) || entries.next().is_some()
+    })
+}
+
+pub(crate) fn plain(meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & REPARSE_POINT != 0 {
+            return false;
+        }
+    }
+    !meta.file_type().is_symlink()
+}
+
+// Only an ordinary worktree's own config is writable. A gitfile, junction,
+// commondir or worktree registry can put other trees in the write scope.
+pub(crate) fn isolated(dir: &Path, target: &Path) -> bool {
+    let git = dir.join(".git");
+    let file = git.join("config");
+    target == file
+        && fs::symlink_metadata(&git).is_ok_and(|m| plain(&m) && m.is_dir())
+        && fs::symlink_metadata(&file).is_ok_and(|m| plain(&m) && m.is_file())
+        && dunce::canonicalize(&file).is_ok_and(|p| p == target)
+        && ["commondir", "worktrees"].iter().all(|entry| {
+            fs::symlink_metadata(git.join(entry))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        })
 }
 impl Reading {
     pub fn prior(&self, key: &str) -> Option<String> {
@@ -143,17 +170,7 @@ impl Git {
         }
         let file = common.join("config");
         let target = dunce::canonicalize(&file).map_err(file_error)?;
-        let shared = fs::symlink_metadata(&file)
-            .map_err(file_error)?
-            .file_type()
-            .is_symlink()
-            || common.join("worktrees").try_exists().map_err(file_error)?
-                && self
-                    .get(dir, &["worktree", "list", "--porcelain", "-z"])?
-                    .split('\0')
-                    .filter(|s| s.starts_with("worktree "))
-                    .count()
-                    != 1;
+        let shared = !isolated(dir, &target);
         let text = self
             .optional(
                 dir,
@@ -170,7 +187,8 @@ impl Git {
         let config = parse_config(&text)?;
         let branch = self
             .optional(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"])?
-            .map(|s| s.trim_end().to_owned());
+            .map(|s| s.trim_end().to_owned())
+            .filter(|s| valid_text(s));
         let mut hidden_remotes = 0;
         let mut remotes = vec![];
         let mut names = std::collections::BTreeSet::new();
@@ -181,6 +199,9 @@ impl Git {
                 .and_then(|k| k.rsplit_once('.'))
             {
                 names.insert(name);
+                if names.len() > 64 {
+                    return Err(Error::Unsupported);
+                }
             }
         }
         for name in names {
@@ -260,6 +281,9 @@ impl Git {
             helper: None,
             dedicated,
         };
+        if urls.len() > 64 || raw.len() > 64 {
+            return Err(Error::Unsupported);
+        }
         if urls.is_empty()
             || urls
                 .iter()

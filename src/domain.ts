@@ -8,6 +8,7 @@ export type Preference = {
 export type Profile = {
   id: number;
   label: string;
+  username?: string | null;
   name: string;
   email: string;
   preference: Preference | null;
@@ -43,6 +44,8 @@ export type Remote = {
   dedicated: boolean;
 };
 export type Identity = { name: string; email: string };
+export type GitIdentity = Identity & { username?: string | null };
+export type LocalAccount = GitIdentity & { source: string };
 export type Snapshot = {
   author: Identity | null;
   committer: Identity | null;
@@ -56,6 +59,7 @@ export type Snapshot = {
   hiddenRemotes: number;
 };
 export type Tools = {
+  globalIdentity: GitIdentity | null;
   version: string | null;
   location: string | null;
   helper: string | null;
@@ -124,6 +128,9 @@ export type Outcome = {
 export const message = (e: unknown) =>
   (
     ({
+      signInFailed:
+        "GitHub sign-in didn’t finish. Check Git Credential Manager and your connection, or add an account manually.",
+      cancelled: "Sign-in cancelled.",
       gitUnavailable: "Git unavailable. Install Git and restart the app.",
       missing: "Folder missing. Restore it or remove this registration.",
       permission: "Access denied. Check folder permissions and Git ownership.",
@@ -138,8 +145,8 @@ export const message = (e: unknown) =>
         "These settings cannot be changed safely. Check host, port, rewrite rules and included settings.",
       duplicate: "This working tree is already registered.",
       invalid:
-        "Check all fields. Use a unique profile label, valid email, host and account preference.",
-      referenced: "Profile references have changed. Review them again.",
+        "Check the username, unique account label, email and push settings. Never enter a password or token.",
+      referenced: "Folder assignments have changed. Review them again.",
       shared:
         "Shared configuration is read-only. Changes could affect other worktrees.",
       stale:
@@ -244,4 +251,88 @@ export function status(
   )
     return "Drift detected";
   return same ? "Matches profile" : "Drift detected";
+}
+
+export function githubUsers(tools: Tools | null) {
+  return (tools?.discovery.labels ?? []).filter(
+    (label) => label.toLowerCase() !== "oauth2",
+  );
+}
+
+export function matchesGithub(p: Profile, username: string) {
+  const pref = p.preference;
+  return (
+    pref?.transport === "https" &&
+    pref.host.toLowerCase() === "github.com" &&
+    (pref.port === null || pref.port === 443) &&
+    pref.value.toLowerCase() === username.toLowerCase()
+  );
+}
+
+// Older profiles have only a host-specific HTTPS username. An SSH alias
+// or a display label is never used as a login.
+export function accountUsername(p: Profile) {
+  return (
+    p.username ??
+    (p.preference?.transport === "https" ? p.preference.value : "")
+  );
+}
+
+export function sameIdentity(a: GitIdentity, b: GitIdentity) {
+  return (
+    a.email.toLowerCase() === b.email.toLowerCase() &&
+    a.name === b.name &&
+    (!a.username ||
+      !b.username ||
+      a.username.toLowerCase() === b.username.toLowerCase())
+  );
+}
+
+export function localAccounts(
+  tools: Tools | null,
+  repos: Repo[],
+  rows: Record<number, Row>,
+) {
+  const found: LocalAccount[] = [];
+  if (tools?.globalIdentity)
+    found.push({ ...tools.globalIdentity, source: "Global Git" });
+  for (const repo of repos) {
+    const s = rows[repo.id]?.snapshot;
+    // Git can invent an author from the machine name when no identity is
+    // configured. Only offer explicitly configured commit details.
+    if (!s?.nameSource || !s.emailSource || !s.author) continue;
+    const author = s.author;
+    if (!found.some((p) => sameIdentity(p, author))) {
+      found.push({ ...author, source: "Folder · " + nameOf(repo) });
+    }
+  }
+  return found;
+}
+export type Choices = {
+  profiles: Profile[];
+  github: string[];
+  local: LocalAccount[];
+};
+export type PickAccount = (
+  ids: number[],
+  account: Profile | LocalAccount | string | null,
+) => void;
+export function accountChoices(
+  lib: Library,
+  tools: Tools | null,
+  rows: Record<number, Row>,
+): Choices {
+  return {
+    profiles: lib.profiles,
+    github: githubUsers(tools).filter(
+      (u) => !lib.profiles.some((p) => matchesGithub(p, u)),
+    ),
+    local: localAccounts(tools, lib.repos, rows).filter(
+      (id) => !lib.profiles.some((p) => sameIdentity(id, p)),
+    ),
+  };
+}
+export function editable(row: Row | undefined) {
+  const snapshot = row?.snapshot;
+  return !!snapshot && !snapshot.shared && !snapshot.identityLocked;
 }

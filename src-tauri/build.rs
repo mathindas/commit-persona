@@ -4,6 +4,8 @@ fn main() {}
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "load_library",
+        "github_login",
+        "cancel_login",
         "add_folder",
         "save_profile",
         "remove_profile",

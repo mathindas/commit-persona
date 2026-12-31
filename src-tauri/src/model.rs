@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Error {
+    SignInFailed,
+    Cancelled,
     GitUnavailable,
     Missing,
     Permission,
@@ -42,6 +44,8 @@ pub struct Preference {
 pub struct Profile {
     pub id: u32,
     pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
     pub name: String,
     pub email: String,
     pub preference: Option<Preference>,
@@ -113,17 +117,53 @@ pub struct Snapshot {
     pub identity_locked: bool,
     pub hidden_remotes: usize,
 }
+pub fn unsafe_display(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+// These fields are metadata only. Reject recognizable credential formats even
+// in paths or names, before copying values into a serializable model.
+pub fn sensitive(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    [
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "ghu_",
+        "ghr_",
+        "github_pat_",
+        "glpat-",
+        "gitea_",
+        "x-access-token",
+        "bearer ",
+        "private key-----",
+        "password=",
+        "token=",
+        "://",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker))
+}
 pub fn valid_text(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 200
         && s.trim() == s
         && !s.contains(['<', '>'])
-        && !s.chars().any(char::is_control)
+        && !s.chars().any(unsafe_display)
+        && !sensitive(s)
+}
+pub fn valid_email(s: &str) -> bool {
+    valid_text(s)
+        && s.split_once('@')
+            .is_some_and(|(u, d)| !u.is_empty() && !d.is_empty() && !d.contains('@'))
+        && !s.chars().any(char::is_whitespace)
 }
 pub fn remote_name(s: &str) -> bool {
     !s.starts_with(['-', '.'])
         && !s.is_empty()
         && s.len() <= 120
+        && !sensitive(s)
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c))
 }

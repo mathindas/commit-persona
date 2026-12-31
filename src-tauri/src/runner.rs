@@ -22,7 +22,7 @@ pub fn file_error(e: io::Error) -> Error {
         _ => Error::GitFailed,
     }
 }
-fn executable(dir: &Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn executable(dir: &Path, name: &str) -> Option<PathBuf> {
     if !dir.is_absolute() {
         return None;
     }
@@ -30,7 +30,15 @@ fn executable(dir: &Path, name: &str) -> Option<PathBuf> {
     if !p.is_file() {
         return None;
     }
-    dunce::canonicalize(p).ok()
+    let path = dunce::canonicalize(p).ok()?;
+    if path
+        .ancestors()
+        .skip(1)
+        .any(|dir| dir.join(".git").exists())
+    {
+        return None;
+    }
+    Some(path)
 }
 
 pub fn resolve(name: &str) -> Option<PathBuf> {
@@ -61,7 +69,7 @@ fn drain(mut pipe: impl Read + Send + 'static) -> mpsc::Receiver<io::Result<Vec<
     });
     rx
 }
-pub fn run(mut cmd: Command, timeout: Duration) -> Result<(i32, String)> {
+pub(crate) fn prepare(cmd: &mut Command) {
     for (name, _) in env::vars_os() {
         let key = name.to_string_lossy().to_ascii_uppercase();
         if key == "GCM_CREDENTIAL_STORE"
@@ -77,12 +85,21 @@ pub fn run(mut cmd: Command, timeout: Duration) -> Result<(i32, String)> {
                     | "GIT_COMMITTER_NAME"
                     | "GIT_COMMITTER_EMAIL"
             ))
-            || key.starts_with("GCM_");
+            || key.starts_with("GCM_")
+            || matches!(
+                key.as_str(),
+                "SSH_ASKPASS"
+                    | "SSH_ASKPASS_REQUIRE"
+                    | "GH_TOKEN"
+                    | "GITHUB_TOKEN"
+                    | "GITHUB_ENTERPRISE_TOKEN"
+            );
         if redirected && !cmd.get_envs().any(|(n, _)| n == name) {
             cmd.env_remove(name);
         }
     }
     cmd.env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GCM_INTERACTIVE", "0")
         .env("LC_ALL", "C")
@@ -94,6 +111,9 @@ pub fn run(mut cmd: Command, timeout: Duration) -> Result<(i32, String)> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x08000000);
     }
+}
+pub fn run(mut cmd: Command, timeout: Duration) -> Result<(i32, String)> {
+    prepare(&mut cmd);
     let mut child = cmd.spawn().map_err(|e| {
         if e.kind() == io::ErrorKind::NotFound {
             Error::GitUnavailable
@@ -212,6 +232,13 @@ impl Git {
         {
             return Err(Error::Malformed);
         }
-        dunce::canonicalize(path).map_err(file_error)
+        let root = dunce::canonicalize(path).map_err(file_error)?;
+        if !dunce::canonicalize(dir)
+            .map_err(file_error)?
+            .starts_with(&root)
+        {
+            return Err(Error::NotRepository);
+        }
+        Ok(root)
     }
 }

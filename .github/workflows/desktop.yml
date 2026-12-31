@@ -22,19 +22,23 @@ jobs:
             label: ubuntu-24.04-x64-unsigned
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: rustfmt, clippy
       - name: Install Linux WebView dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
+            webkit2gtk-driver xvfb xauth x11-utils xdotool dbus-daemon
       - name: Record platform
         run: |
           node -p "process.platform + ' ' + process.arch + ' ' + require('os').release()"
@@ -50,9 +54,16 @@ jobs:
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked -- --nocapture
-      - run: npm run tauri build -- --bundles ${{ matrix.bundle }}
-      - uses: actions/upload-artifact@v4
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --no-default-features
+      - run: npm run tauri build -- --bundles ${{ matrix.bundle }} -- --locked
+      - name: Test the packaged Linux application in a private display
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          dpkg-deb --extract src-tauri/target/release/bundle/deb/*.deb "$RUNNER_TEMP/commit-persona-package"
+          bash tests/linux-smoke.sh "$RUNNER_TEMP/commit-persona-package/usr/bin/commit-persona"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: git-identity-manager-${{ matrix.label }}
+          name: commit-persona-${{ matrix.label }}
           path: src-tauri/target/release/bundle/${{ matrix.artifact }}
           if-no-files-found: error
