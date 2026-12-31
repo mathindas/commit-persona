@@ -11,6 +11,12 @@ src-tauri/icons/ios/
 src-tauri/icons/Square*.png
 src-tauri/icons/StoreLogo.png
 
+# Local specifications and review records
+/spec/
+/specs/
+/SECURITY_AUDIT.md
+/VERIFICATION.md
+
 # Machine-specific tooling and editor state
 /.agents/
 /.codex/

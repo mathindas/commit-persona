@@ -46,7 +46,7 @@ Commit Persona keeps the original application identifier so existing profiles, f
 
 Keep the app directory, library and lock as ordinary local entries. The app refuses links and Windows reparse points at those locations. It compares the saved file with the bytes it last loaded or wrote before applying tickets and before replacement. After an external edit, close the app, back up the edited file and reopen it before retrying. A library can contain up to 4,096 profiles and 4,096 folders within 8 MiB. An over-limit or incompatible file is preserved. Work on a backup if recovery is needed.
 
-Never enter credentials in metadata fields. Known token formats and unsafe display controls are filtered, but arbitrary secrets can look like ordinary text. Keep Git, GCM and the app data directory under trusted control. Executable paths inside Git checkouts are excluded. The production window allows the bundled page only and denies popups. See the [security audit](../SECURITY_AUDIT.md) for verification and limitations.
+Never enter credentials in metadata fields. Known token formats and unsafe display controls are filtered, but arbitrary secrets can look like ordinary text. Keep Git, GCM and the app data directory under trusted control. Executable paths inside Git checkouts are excluded. The production window allows the bundled page only and denies popups.
 
 The OS app data directory for `app.gitidentity.manager` contains `library.json` and a process lock. Typical parent folders are `%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_DATA_HOME` or `~/.local/share` on Linux. The file contains personal information in plain JSON. Protect it with the OS user account.
 

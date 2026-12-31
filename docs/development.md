@@ -1,6 +1,6 @@
 # Development guide
 
-[Back to the README](../README.md) · [Git settings](git-settings.md) · [Verification notes](../VERIFICATION.md)
+[Back to the README](../README.md) · [Git settings](git-settings.md) · [Desktop checks](https://github.com/mathindas/commit-persona/actions/workflows/desktop.yml)
 
 ## Develop and build
 
@@ -63,7 +63,7 @@ These are development artifacts. The CI jobs have no release signing credentials
 ## Code and extension points
 
 - `src/App.svelte`, `Accounts.svelte`, `Folders.svelte`, `AccountMenu.svelte`, `AccountPicker.svelte`, `Popover.svelte`, `Avatar.svelte`, `Assignment.svelte`, `ProfileEditor.svelte`, `domain.ts` and CSS handle the UI, typed IPC values, filters and drift comparison. Svelte supplies reactivity, Lucide supplies icons and the Tauri API provides invoke and progress channels.
-- `src-tauri/src/main.rs` exposes the [narrow commands](../specs/001-commit-persona/contracts/ipc.md) and uses the official Rust dialog plugin. The Tauri shell embeds static Vite output. The build manifest and main-window capability allow only the app commands.
+- [The Rust entry point](../src-tauri/src/main.rs) exposes the app commands and uses the official Rust dialog plugin. The Tauri shell embeds static Vite output. The build manifest and main-window capability allow only the app commands.
 - `model.rs`, `endpoint.rs` and `plan.rs` separate validation and Git changes from presentation. Add transport support by extending Transport, parsing, round-trip rendering, scope checks and plan verification. Cover sanitization and fetch preservation before enabling writes.
 - `runner.rs`, `inspect.rs`, `refresh.rs` and `discovery.rs` provide Git and the bounded refresh queue. To add a discovery adapter, implement Adapter, supply explicit service scope and metadata parsing, and wire it to Tools and the suggestion filter. Test all five discovery states. Keep provider-specific code out of remote parsing.
-- `store.rs` uses serde and serde_json for typed persistence and IPC, tempfile for atomic replacement, dunce for Windows-compatible canonical paths and wait-timeout in the runner for bounded processes. The [plan](../specs/001-commit-persona/plan.md) links further design notes.
+- `store.rs` uses serde and serde_json for typed persistence, tempfile for atomic replacement and dunce for Windows-compatible canonical paths. The Git runner uses wait-timeout to bound subprocess duration.

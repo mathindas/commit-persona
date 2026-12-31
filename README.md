@@ -4,20 +4,17 @@
 
 <h1 align="center">Commit Persona</h1>
 
-<p align="center">
-  One developer. Multiple identities.
-</p>
+<p align="center"><strong>About to commit to a work repo with your personal email?</strong></p>
+
+Switching GitHub accounts in your browser leaves your Git author settings unchanged. **Commit Persona** shows the name and email your next commit will use in each local repository. Pick a work or personal profile, preview the changes, and apply them to just the folders you choose. Your global Git settings and existing commits stay intact.
 
 <p align="center">
-  <a href="#get-started">Get started</a> ·
+  <a href="https://github.com/mathindas/commit-persona/releases/latest"><strong>Download Commit Persona</strong></a> ·
+  <a href="#get-started">Install</a> ·
   <a href="#walkthrough">Walkthrough</a> ·
   <a href="#common-questions">Common questions</a> ·
   <a href="docs/development.md">Build and test</a>
 </p>
-
-Commit Persona is a desktop app for managing Git identities across repositories. See which **name and email** Git will use for your next commit, assign work and personal profiles to folders, and preview changes before saving.
-
-If you use one computer for work and personal projects, a global Git email can end up on the wrong commit. Switching accounts in your browser won't change that email. This app lets you set it for the repositories you choose while keeping your global settings and existing commits intact.
 
 ![Dark dashboard showing personal-site assigned to Personal and atlas assigned to Work, with both repositories matching their accounts](docs/screenshots/dashboard.png)
 
@@ -32,7 +29,13 @@ If you use one computer for work and personal projects, a global Git email can e
 
 You'll need [Git](https://git-scm.com/downloads) and a local Git repository. You can inspect repositories and configure commit identities offline. GitHub sign-in is optional.
 
-**On Windows**, install [Git for Windows](https://gitforwindows.org/) and make sure the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) is available. If you have a portable build, extract the entire ZIP and keep `WebView2Loader.dll` beside `commit-persona.exe`. Local development packages are unsigned.
+| Platform | Download | Install |
+| --- | --- | --- |
+| Windows x64 | [Installer](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-windows-x64-setup.exe) | Run the installer and open Commit Persona from the Start menu. |
+| Windows x64 | [Portable ZIP](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-windows-x64-portable.zip) | Extract the whole ZIP and run `commit-persona.exe`. |
+| Ubuntu 24.04 x64 | [Debian package](https://github.com/mathindas/commit-persona/releases/latest/download/commit-persona-linux-amd64.deb) | From the download directory, run `sudo apt install ./commit-persona-linux-amd64.deb`. |
+
+Windows requires [Git for Windows](https://gitforwindows.org/) and the [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The downloads are unsigned. Compare your file's SHA-256 with [SHA256SUMS.txt](https://github.com/mathindas/commit-persona/releases/latest/download/SHA256SUMS.txt) before opening it. See the [development guide](docs/development.md#develop-and-build) for macOS builds.
 
 **Upgrading from the previous name?** Close the older app first. Commit Persona uses the same [local library](docs/git-settings.md#storage). Windows may list both apps separately. Back up `library.json` and leave the option to delete app data unchecked when uninstalling either version.
 
@@ -121,8 +124,10 @@ The library contains names, emails and local paths in plain JSON. Keep it privat
 The desktop shell uses Tauri 2, Svelte 5, TypeScript and Rust. Git operations go through the installed Git CLI.
 
 - [Development guide](docs/development.md) covers setup, testing, packaging and the code structure.
-- [Validation walkthrough](specs/001-commit-persona/quickstart.md) uses disposable repositories.
-- [Verification notes](VERIFICATION.md) list tested builds and known gaps.
-- [Security review](SECURITY_AUDIT.md) describes the controls and their limits.
+- [Git settings and recovery](docs/git-settings.md) explains what the app reads and writes.
 
 When reporting a problem, include the app version, operating system, Git version, and steps to reproduce it. Replace real names, email addresses, private paths and remote URLs with examples before sharing screenshots or logs.
+
+## License
+
+Commit Persona is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See the [third-party notices](https://github.com/mathindas/commit-persona/releases/latest/download/THIRD-PARTY-NOTICES.txt) for the packaged application.

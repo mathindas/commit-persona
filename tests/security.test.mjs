@@ -6,6 +6,21 @@ const read = (file) =>
   readFileSync(new URL("../" + file, import.meta.url), "utf8");
 const config = JSON.parse(read("src-tauri/tauri.conf.json"));
 
+test("desktop release metadata agrees with the license and npm lockfile", () => {
+  const pkg = JSON.parse(read("package.json"));
+  const root = JSON.parse(read("package-lock.json")).packages[""];
+  const cargo = read("src-tauri/Cargo.toml").split("[build-dependencies]")[0];
+  assert.match(read("LICENSE"), /^MIT License\r?\n/);
+  assert.equal(config.bundle.license, "MIT");
+  for (const manifest of [pkg, root]) {
+    assert.equal(manifest.license, config.bundle.license);
+    assert.equal(manifest.version, config.version);
+    assert.equal(manifest.name, "commit-persona");
+  }
+  assert.ok(cargo.includes(`version = "${config.version}"`));
+  assert.ok(cargo.includes(`license = "${config.bundle.license}"`));
+});
+
 test("Commit Persona keeps the existing app data and lock directory", () => {
   assert.equal(config.productName, "Commit Persona");
   assert.equal(config.app.windows[0].title, config.productName);

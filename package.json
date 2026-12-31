@@ -2,6 +2,7 @@
   "name": "commit-persona",
   "description": "Manage work and personal Git identities per repository with Commit Persona.",
   "version": "0.5.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
